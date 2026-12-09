@@ -12,11 +12,11 @@ License, Version 2.0:
    https://github.com/WorksApplications/SudachiDict
 
 Modifications: noun entries of small_lex.csv, core_lex.csv and notcore_lex.csv (release
-v20260723) were filtered, their readings converted from katakana to
+v20261015) were filtered, their readings converted from katakana to
 hiragana with the separators ・ and = removed, entries whose surface
 appears in the Mozc OSS dictionary were excluded, and the result was
 re-encoded in the Gboard personal-dictionary format. SudachiDict includes
-UniDic and a part of NEologd; its LEGAL file (release v20260723) is
+UniDic and a part of NEologd; its LEGAL file (release v20261015) is
 reproduced below.
 
 Words present in the Mozc OSS dictionary (google/mozc; BSD-3-Clause and the

@@ -17,18 +17,18 @@ Gboard の単語リスト形式 version 2 です。文字コードは BOM なし
 
 - 列は「読み（ひらがな）」「単語」「`ja-JP`」「品詞」の順です。どの行もちょうど 4 列です。
 - 品詞は Gboard の日本語品詞ラベルを使います。このビルドが出力するのは 名詞・名詞サ変・名詞形動・固有名詞・組織・人名・地名 の 7 種類です（地名 は Wikidata 固有名詞辞書のみ）。
-- `.zip` には `dictionary.txt` が 1 つだけ入っており、中身は同名の `.txt` と同じです。
-- zip はどの環境で作ってもバイト単位で同じになります。日時は 1980-01-01、属性は固定で、圧縮せずに格納しています（サイズは `.txt` とほぼ同じです）。
+- `gboard-extended-dictionary-all.zip` には基本辞書・追加辞書・Wikidata 固有名詞辞書の 3 ファイルを同名のまま収録しています（Deflate 圧縮）。中身は各 `.txt` と同一です。
+- zip の日時は 1980-01-01、属性は固定のため、同一入力・同一 zlib ではバイト単位で同一の結果になります。
 
 ## 入力データ（バージョン固定）
 
 | 入力                                              | URL                                                                                                                             | SHA-256                                                          |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| SudachiDict small_lex.zip（リリース v20260723）   | https://sudachi.s3-ap-northeast-1.amazonaws.com/sudachidict-raw/v1/20260723/small_lex.zip                                       | e49936daef64043657752eb9f4ada912cf0316e26dd158a6200c770e2f93e706 |
-| SudachiDict core_lex.zip（リリース v20260723）    | https://sudachi.s3-ap-northeast-1.amazonaws.com/sudachidict-raw/v1/20260723/core_lex.zip                                        | d8ed376d8ff368226314a43151ab02591378dd344bff017d8a93ae9839212edf |
-| SudachiDict notcore_lex.zip（リリース v20260723） | https://sudachi.s3-ap-northeast-1.amazonaws.com/sudachidict-raw/v1/20260723/notcore_lex.zip                                     | 75aa2d8cb855c7a44a326dc9f43f78cb6dc881caccb996e7559e2513b69cb0e1 |
-| Mozc OSS dictionary00-09.txt                      | https://raw.githubusercontent.com/google/mozc/ff395cea46fe1438948e2fa876be19600e61ac00/src/data/dictionary_oss/dictionary0N.txt | `tools/fetch_inputs.py` に記載                                   |
-| Wikidata スナップショット（2026-10-12）           | https://github.com/c-ardinal/gboard-extended-dictionary/releases/download/wikidata-20261012/wikidata-p1814-ja-20261012.tsv      | 90c9d2eaa447ad45004ba853d67621d1ea4e1e964495a0e4ac48a0c499581950 |
+| SudachiDict small_lex.zip（リリース v20261015）   | https://sudachi.s3-ap-northeast-1.amazonaws.com/sudachidict-raw/v1/20261015/small_lex.zip                                       | 981b78cdc532ce058b34c76cd9acd3c9a6c771cc0ce528d7de92424b21172125 |
+| SudachiDict core_lex.zip（リリース v20261015）    | https://sudachi.s3-ap-northeast-1.amazonaws.com/sudachidict-raw/v1/20261015/core_lex.zip                                        | e9ac06222f0ce401a0fef9b129e61e93d59e3ff395a1b037f498962ee5b8ad8b |
+| SudachiDict notcore_lex.zip（リリース v20261015） | https://sudachi.s3-ap-northeast-1.amazonaws.com/sudachidict-raw/v1/20261015/notcore_lex.zip                                     | 16072d75abe6a048947aacbcecfe1ab65a200965a9f1ddb7ceab366348fa21f2 |
+| Mozc OSS dictionary00-09.txt                      | https://raw.githubusercontent.com/google/mozc/2b9916deb8204f121a91e6ddad7bf88f0567d706/src/data/dictionary_oss/dictionary0N.txt | `tools/fetch_inputs.py` に記載                                   |
+| Wikidata スナップショット（2026-12-09）           | https://github.com/c-ardinal/gboard-extended-dictionary/releases/download/wikidata-20261209/wikidata-p1814-ja-20261209.tsv      | c957571f0777f64cf8f2584baa550ed9f8e5fc43ad0977390d6b5088603ede9c |
 
 `tools/fetch_inputs.py` を実行すると、これらを `input/` にダウンロードします。
 あわせて全ファイルの SHA-256 を照合し、3 つの CSV を取り出します。Wikidata の TSV も、このリポジトリのリリースから直接ダウンロードします。CI も同じスクリプトを使います。
@@ -39,44 +39,35 @@ Gboard の単語リスト形式 version 2 です。文字コードは BOM なし
 python -I tools/fetch_inputs.py input
 python -I test_build_dictionary.py
 python -I test_fetch_wikidata.py
-python -I build_dictionary.py --base input/small_lex.csv input/core_lex.csv --extra input/notcore_lex.csv --wikidata input/wikidata-p1814-ja-20261012.tsv --mozc-dir input/mozc --out out
+python -I build_dictionary.py --base input/small_lex.csv input/core_lex.csv --extra input/notcore_lex.csv --wikidata input/wikidata-p1814-ja-20261209.tsv --mozc-dir input/mozc --out out
 ```
 
-`--sizes` で出力する件数をカンマ区切りで指定できます。
-既定値は `1000,10000,50000,all` で、`all` はフィルタを通った全行を表します。
+`--sizes` で出力件数をカンマ区切りで指定可能です。
+既定値は `all`（フィルタ通過後の全行）です。`1000,10000,all` のように指定すると `sudachi-ja-1k.txt` などの部分辞書も出力します（部分辞書は一括 zip には非収録）。
 
 `--base` に指定した CSV（small・core）から基本辞書を作ります。
 `--extra` は省略可能で、指定した CSV（notcore）から追加辞書を作ります。
 `--wikidata` は省略可能で、指定したバージョン固定の TSV から Wikidata 固有名詞辞書を作ります。
 
-`out/` には次のファイルができます。
+`out/` には次のファイルができます。リリースで配布するのは先頭 4 ファイル（と `LICENSE`・`NOTICE`）です。
 
-- `sudachi-ja-{1k,10k,50k,all}.txt` と `.zip`（基本辞書）：Sudachi のコストが低い順に上位 N 行を収めたもの（1k ⊂ 10k ⊂ 50k ⊂ all）
-- `sudachi-ja-notcore-extra.txt` と `.zip`（追加辞書、`--extra` を指定したときのみ）
-    - 基本辞書の all にない（読み, 表層形）の行だけを収めます。
+- `sudachi-ja-all.txt`（基本辞書）：Sudachi のコストが低い順に全行を収めたもの
+- `sudachi-ja-notcore-extra.txt`（追加辞書、`--extra` を指定したときのみ）
+    - 基本辞書にない（読み, 表層形）の行だけを収めます。
     - 並び順は、人名以外をコスト順に並べた後に人名をコスト順に並べたものです。人名は後ろに回ります。
     - 上限は 100,000 行です。
-- `wikidata-ja-proper-part1.txt`, `-part2.txt`, … と `.zip`（Wikidata 固有名詞辞書。100,000 行または 8 MiB ごとに分割。`--wikidata` を指定したときのみ。後述）
-- `stats.json`：フィルタの段階ごとの件数と品詞別の内訳。追加辞書については、上限で切る前の件数（品詞別）と、実際に収録した人名の件数も記録します。
+- `wikidata-ja-proper.txt`（Wikidata 固有名詞辞書、`--wikidata` を指定したときのみ。後述）
+- `gboard-extended-dictionary-all.zip`：上記 3 ファイルの一括 zip
+- `stats.json`：フィルタの段階ごとの件数と品詞別の内訳。追加辞書については、上限で切る前の件数（品詞別）と、実際に収録した人名の件数も記録します。一括 zip の行数・サイズも記録します。
 - `sha256.txt`
 
 ### 取り込み方
 
-基本辞書 → 追加辞書 → Wikidata 固有名詞辞書（part1 → part2 → part3）の順にインポートしてください。
+`gboard-extended-dictionary-all.zip` を 1 回インポートするだけで全辞書を取り込めます。
+個別の `.txt` も、ファイル選択画面で複数を同時に選択すれば 1 回の操作で一括インポートできます。
 
-取り込める件数には上限があります（「件数の目安」を参照）。基本辞書の all と追加辞書を合わせても 200,000 行に収まるよう、追加辞書に 100,000 行の上限を設けています。
-
-### ファイルの分割
-
-Extended Dictionary パッチは、1 ファイルあたり 100,000 行・8 MiB までしか取り込みません。
-これを超える辞書は、`<名前>-part1.txt`、`-part2.txt` … に分けて出力します（それぞれに `.zip` も付きます）。
-
-- 各パートはヘッダ 2 行を含む完全な Gboard 単語リストで、100,000 行以下・8 MiB 以下です（zip も 8 MiB 以下）。
-- 1 ファイルに収まる辞書は、従来どおり分割なしの名前で出力します。
-- 行の順序はパートをまたいでも保たれます。たとえば `wikidata-ja-proper-part1` には sitelinks（記事のある Wikimedia サイト数）の最も多い項目が入ります。
-- パートは part1 から順にインポートしてください。
-- `sha256.txt` にはすべてのパートを、`stats.json` には辞書ごとのパート数と各パートの行数を記録します。
-- 各パートはそれぞれ書き出し後のセルフチェックを通ります。
+一括インポートと 100,000 行を超えるファイルのインポートには、Gboard-patches-jp の複数ファイル・大容量対応版（[PR #17](https://github.com/c-ardinal/Gboard-patches-jp/pull/17) 以降）の Extended Dictionary パッチが必要です。
+このパッチは 1 回のインポートにつき合計 1,000,000 行・選択ファイル合計 32 MiB・展開後合計 128 MiB まで取り込みます。各出力と一括 zip はビルド時にこの上限を検査します。
 
 ### 件数の目安
 
@@ -84,13 +75,14 @@ Mozc が取り込むユーザー辞書は、通常の Gboard では合計 200,00
 
 各ファイルのおおよその件数は次のとおりです。
 
-| ファイル              | 件数                   |
-| --------------------- | ---------------------- |
-| 基本辞書の all        | 約 87,000              |
-| 追加辞書              | 100,000                |
-| Wikidata 固有名詞辞書 | 約 214,000（3 パート） |
+| ファイル                           | 件数           |
+| ---------------------------------- | -------------- |
+| 基本辞書（sudachi-ja-all）         | 約 87,000      |
+| 追加辞書（sudachi-ja-notcore-extra） | 100,000      |
+| Wikidata 固有名詞辞書              | 約 217,000     |
+| 一括 zip（合計）                   | 約 404,000     |
 
-通常の Gboard を使う場合は、合計が 200,000 件に収まるようにファイルを選んでください。
+通常の Gboard（上限 200,000 件）では、基本辞書と追加辞書の 2 ファイルが上限内に収まる構成です（一括 zip は上限超過）。
 Wikidata 固有名詞辞書は sitelinks（記事のある Wikimedia サイト数）の多い順に並んでいます。途中で切り詰めると、sitelinks の多い項目から残ります。
 
 書き出した後、すべての出力を読み直して検査します。
@@ -125,7 +117,7 @@ Wikidata 固有名詞辞書は sitelinks（記事のある Wikimedia サイト�
 
 ## Wikidata 固有名詞辞書（任意）
 
-`wikidata-ja-proper`（`-part1`, `-part2`, … の `.txt` と `.zip`）は、Wikidata（CC0）の固有名詞から作る独立した辞書です。
+`wikidata-ja-proper.txt` は、Wikidata（CC0）の固有名詞から作る独立した辞書です。
 `--wikidata` を指定したときだけ生成され、基本辞書・追加辞書とは別ファイルとして配布します。
 
 - **入力:** バージョン固定の TSV `wikidata-p1814-ja-<YYYYMMDD>.tsv` です。
@@ -183,7 +175,7 @@ SELECT ?item ?label ?kana WHERE {
 - **基本辞書・追加辞書**：`sudachi-ja-*` の各ファイルは [SudachiDict](https://github.com/WorksApplications/SudachiDict) の派生物です。
   SudachiDict は Apache License 2.0、Copyright (c) 2017-2023 Works Applications Co., Ltd. です。
     - SudachiDict には UniDic と NEologd の一部が含まれています。それぞれの表示は `NOTICE` に収録しています。
-    - `NOTICE` に収録した SudachiDict の LEGAL（v20260723）には、配布物のすべてのファイルが Apache License 2.0 の対象であること、core_lex.csv と notcore_lex.csv に NEologd の一部が含まれることが記載されています。
+    - `NOTICE` に収録した SudachiDict の LEGAL（v20261015）には、配布物のすべてのファイルが Apache License 2.0 の対象であること、core_lex.csv と notcore_lex.csv に NEologd の一部が含まれることが記載されています。
     - Apache License 2.0 第 4 条に従い、配布物には `LICENSE` と `NOTICE` を同梱しています。
 - **Wikidata 固有名詞辞書**：Wikidata（https://www.wikidata.org/） のデータを利用しています（CC0 1.0）。出典は `NOTICE` に記載しています。
 - **Mozc OSS 辞書**（BSD-3-Clause ほか、google/mozc に記載のライセンス）：
