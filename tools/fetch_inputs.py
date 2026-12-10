@@ -5,28 +5,28 @@ import sys
 import urllib.request
 import zipfile
 
-SUDACHI = "https://sudachi.s3-ap-northeast-1.amazonaws.com/sudachidict-raw/v1/20260723/"
-MOZC = "https://raw.githubusercontent.com/google/mozc/ff395cea46fe1438948e2fa876be19600e61ac00/src/data/dictionary_oss/"
+SUDACHI = "https://sudachi.s3-ap-northeast-1.amazonaws.com/sudachidict-raw/v1/20261015/"
+MOZC = "https://raw.githubusercontent.com/google/mozc/2b9916deb8204f121a91e6ddad7bf88f0567d706/src/data/dictionary_oss/"
 # Wikidata snapshots made by tools/fetch_wikidata.py, published as release assets of this repository.
 WIKIDATA = "https://github.com/c-ardinal/gboard-extended-dictionary/releases/download/"
 INPUTS = [
-    (SUDACHI + "small_lex.zip", "small_lex.zip", "e49936daef64043657752eb9f4ada912cf0316e26dd158a6200c770e2f93e706"),
-    (SUDACHI + "core_lex.zip", "core_lex.zip", "d8ed376d8ff368226314a43151ab02591378dd344bff017d8a93ae9839212edf"),
-    (SUDACHI + "notcore_lex.zip", "notcore_lex.zip", "75aa2d8cb855c7a44a326dc9f43f78cb6dc881caccb996e7559e2513b69cb0e1"),
-    (WIKIDATA + "wikidata-20261012/wikidata-p1814-ja-20261012.tsv", "wikidata-p1814-ja-20261012.tsv",
-     "90c9d2eaa447ad45004ba853d67621d1ea4e1e964495a0e4ac48a0c499581950"),
+    (SUDACHI + "small_lex.zip", "small_lex.zip", "981b78cdc532ce058b34c76cd9acd3c9a6c771cc0ce528d7de92424b21172125"),
+    (SUDACHI + "core_lex.zip", "core_lex.zip", "e9ac06222f0ce401a0fef9b129e61e93d59e3ff395a1b037f498962ee5b8ad8b"),
+    (SUDACHI + "notcore_lex.zip", "notcore_lex.zip", "16072d75abe6a048947aacbcecfe1ab65a200965a9f1ddb7ceab366348fa21f2"),
+    (WIKIDATA + "wikidata-20261209/wikidata-p1814-ja-20261209.tsv", "wikidata-p1814-ja-20261209.tsv",
+     "c957571f0777f64cf8f2584baa550ed9f8e5fc43ad0977390d6b5088603ede9c"),
 ] + [
     (MOZC + f"dictionary0{i}.txt", f"mozc/dictionary0{i}.txt", sha) for i, sha in enumerate((
-        "9e07ce292932c4fff327ed8cb06274c09acca556bd8bdf7c7ef1f6173eae3b61",
-        "836fd5fd8399510de0d8ef7b33be913cca6bbaee7b712cc8045fba03f4c75a89",
-        "93943858d0cfd092b849a78def6901eaf228177e1ac5663544e865a3a1e45a9e",
-        "cb9f1b0b4a7550d682d86244a021cd17e0b15366328819e69135b5f183a1a24b",
-        "9fdc4e3948d03463de13ab5782adffbc11dd06e934cb80138c5920029cd3d2f6",
-        "199e3b0f050b691823ae7ba943090d437f51af6436b27c5f3dc69cafa12000e4",
-        "b95b14f7770ae2a824bc8e9fad8b03c1bc45c504f93a36554b8b56daa0368d2a",
-        "7f53649b529d4c8c495d3a8dd9c4d489dfe7696080f7423107ff01331174be48",
-        "50a31bb5fc1646721b00be371a5695dffab1292bda143e1e59cc70cbbdd8643f",
-        "4e5fcd4cbfbf11395166a37b506f547fc54d20edc0884f5184ecd3fc705f0d9a",
+        "039b20a4b438ab7093b5ac4cef156dac0b14b1a9085eaa8e2f1fb22be7c25e69",
+        "520eff6061e4c5e353c9be3e5c1a15045073cf9f0a923dddac49a9ad326c1271",
+        "179724de6225d211ccaff4b9cffc77bb3c0efdb741b8048d732cc21f5732c2f1",
+        "ce17e3b0bcc99e93f62bfffce2a90b949cbddd1888ae39f8eed5ce1e39db8886",
+        "344ffdeb3e47da57bd61f205d44c7e603a3133c650efbe6fb2ebf1ba1d2cb85e",
+        "9b19fc5846dd7cb99ce8c042b4323221c612fe7a4ad74dae76d8709b3f3a188f",
+        "81fdbd1c2c43be71c9fb29008be4816f2b67077a19c3ce9360c6f7a9b0de983b",
+        "22313f1e26bf6c79ae01e1097f64a610014025e3ae3de3ff9f0687084ec7f835",
+        "65bb3f78f21dbe07597dbf484cdbf36a3d8a287c7eb02e32bdbb0523679d21bb",
+        "4de999526072040953294b2b326db4a0064a2e896213246f6eb0969caf7cf5ce",
     ))
 ]
 

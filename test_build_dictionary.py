@@ -111,9 +111,9 @@ class PipelineTest(unittest.TestCase):
             ])
             with open(os.path.join(out, "sudachi-ja-2.txt"), encoding="utf-8") as fh:
                 self.assertEqual(len(fh.read().split("\n")) - 3, 2)
-            with zipfile.ZipFile(os.path.join(out, "sudachi-ja-100.zip")) as zf:
-                self.assertEqual(zf.namelist(), ["dictionary.txt"])
-                self.assertEqual(zf.read("dictionary.txt"), data)
+            self.assertFalse(os.path.exists(os.path.join(out, "sudachi-ja-100.zip")))
+            with zipfile.ZipFile(os.path.join(out, bd.BUNDLE_NAME)) as zf:
+                self.assertEqual(zf.namelist(), ["sudachi-ja-all.txt"])
             with open(os.path.join(out, "stats.json"), encoding="utf-8") as fh:
                 st = json.load(fh)["stages"]
             self.assertEqual(st["rows_in"], len(FIXTURE))
@@ -133,7 +133,7 @@ class PipelineTest(unittest.TestCase):
             self.assertEqual(outputs["sudachi-ja-all"]["rows"], 7)
             self.assertEqual(outputs["sudachi-ja-all"]["cost_cutoff"], 700)
             with open(os.path.join(out, "sha256.txt"), encoding="utf-8") as fh:
-                self.assertEqual(len(fh.read().splitlines()), 6)
+                self.assertEqual(len(fh.read().splitlines()), 4)  # 3 lists + the bundle
 
     def test_write_outputs_fails_on_bad_row(self):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit):
@@ -166,21 +166,6 @@ class PipelineTest(unittest.TestCase):
         kept = [s for _, s, _, _ in bd.filter_entries(rows, stats, collections.Counter())]
         self.assertEqual(kept, ["株式会社"])
         self.assertEqual(stats["drop_compat_surface"], 3)
-
-    def test_zip_is_reproducible(self):
-        entries = [("けんきゅう", "研究", "名詞", 1)]
-        blobs = []
-        with tempfile.TemporaryDirectory() as tmp:
-            for run in ("a", "b"):
-                out = os.path.join(tmp, run)
-                bd.write_outputs([("sudachi-ja-all", entries)], out, {"outputs": {}})
-                with open(os.path.join(out, "sudachi-ja-all.zip"), "rb") as fh:
-                    blobs.append(fh.read())
-        self.assertEqual(blobs[0], blobs[1])
-        with zipfile.ZipFile(io.BytesIO(blobs[0])) as zf:
-            info = zf.infolist()[0]
-            self.assertEqual((info.filename, info.date_time, info.compress_type),
-                             ("dictionary.txt", (1980, 1, 1, 0, 0, 0), zipfile.ZIP_STORED))
 
     def test_drops_unconnected_rows(self):
         noun = ["名詞", "普通名詞", "一般"]
@@ -257,7 +242,9 @@ class PipelineTest(unittest.TestCase):
                 text = fh.read()
             self.assertEqual(bd.validate_text(text), [])
             self.assertEqual([l.split("\t")[1] for l in text.split("\n")[2:] if l], ["某工業", "山田花子"])
-            self.assertTrue(os.path.exists(os.path.join(out, bd.EXTRA_NAME + ".zip")))
+            self.assertFalse(os.path.exists(os.path.join(out, bd.EXTRA_NAME + ".zip")))
+            with zipfile.ZipFile(os.path.join(out, bd.BUNDLE_NAME)) as zf:
+                self.assertEqual(zf.namelist(), ["sudachi-ja-all.txt", bd.EXTRA_NAME + ".txt"])
             with open(os.path.join(out, "stats.json"), encoding="utf-8") as fh:
                 report = json.load(fh)
             ex = report["extra"]
@@ -378,49 +365,50 @@ class PipelineTest(unittest.TestCase):
             self.assertEqual((wd_report["date"], wd_report["input_rows"]), ("20261012", 5))
             self.assertEqual(len(wd_report["input_sha256"]), 64)
 
-    def test_split_at_row_boundary(self):
-        entries = [("あ" + str(i), "亜" + str(i), "名詞", i) for i in range(100_001)]
-        self.assertEqual([len(p) for p in bd.split_parts(entries[:100_000])], [100_000])
-        parts = bd.split_parts(entries)
-        self.assertEqual([len(p) for p in parts], [100_000, 1])
-        self.assertEqual([e for p in parts for e in p], entries)  # order preserved
-        self.assertEqual(bd.split_parts([]), [[]])
-
-    def test_split_by_byte_budget(self):
-        entries = [("あ", "亜" * 10, "名詞", i) for i in range(10)]
-        row_bytes = len(bd.render_row(entries[0]).encode("utf-8"))
-        budget = len(bd.HEADER.encode("utf-8")) + 3 * row_bytes
-        self.assertEqual([len(p) for p in bd.split_parts(entries, max_bytes=budget)], [3, 3, 3, 1])
-        self.assertEqual(len(bd.split_parts(entries)), 1)  # well under the real 8 MiB budget
-
-    def test_large_output_written_as_parts(self):
+    def test_outputs_are_whole_lists_plus_one_bundle(self):
         entries = [("あ" + str(i), "亜" + str(i), "名詞", i) for i in range(5)]
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(bd, "MAX_PART_ROWS", 2):
+        with tempfile.TemporaryDirectory() as tmp:
             stats = {"outputs": {}}
-            bd.write_outputs([("big", entries), ("small", entries[:2])], tmp, stats)
-            names = sorted(os.listdir(tmp))
-            self.assertEqual(names, ["big-part1.txt", "big-part1.zip", "big-part2.txt", "big-part2.zip",
-                                     "big-part3.txt", "big-part3.zip", "sha256.txt", "small.txt", "small.zip"])
-            surfaces = []
-            for i in (1, 2, 3):
-                with open(os.path.join(tmp, f"big-part{i}.txt"), encoding="utf-8") as fh:
-                    text = fh.read()
-                self.assertTrue(text.startswith(bd.HEADER))
-                self.assertEqual(bd.validate_text(text), [])
-                surfaces += [line.split("\t")[1] for line in text.split("\n")[2:] if line]
-            self.assertEqual(surfaces, [e[1] for e in entries])
-            self.assertEqual(stats["outputs"]["big"]["parts"],
-                             [{"name": "big-part1", "rows": 2}, {"name": "big-part2", "rows": 2},
-                              {"name": "big-part3", "rows": 1}])
+            bd.write_outputs([("sudachi-ja-1k", entries[:2]), ("sudachi-ja-all", entries),
+                              (bd.EXTRA_NAME, entries[:1]), (bd.WIKIDATA_NAME, entries[1:3])], tmp, stats)
+            self.assertEqual(sorted(os.listdir(tmp)), sorted([
+                "sudachi-ja-1k.txt", "sudachi-ja-all.txt", bd.EXTRA_NAME + ".txt", bd.WIKIDATA_NAME + ".txt",
+                bd.BUNDLE_NAME, "sha256.txt"]))
+            with zipfile.ZipFile(os.path.join(tmp, bd.BUNDLE_NAME)) as zf:
+                # Subsets of sudachi-ja-all are not bundled again; order is the import order.
+                self.assertEqual(zf.namelist(), ["sudachi-ja-all.txt", bd.EXTRA_NAME + ".txt",
+                                                 bd.WIKIDATA_NAME + ".txt"])
+                for name in zf.namelist():
+                    self.assertEqual(zf.getinfo(name).compress_type, zipfile.ZIP_DEFLATED)
+                    with open(os.path.join(tmp, name), "rb") as fh:
+                        self.assertEqual(zf.read(name), fh.read())
+            self.assertEqual(stats["bundle"]["rows"], 5 + 1 + 2)
             with open(os.path.join(tmp, "sha256.txt"), encoding="utf-8") as fh:
-                self.assertEqual(len(fh.read().splitlines()), 8)
+                self.assertEqual(len(fh.read().splitlines()), 5)
 
-    def test_self_check_enforces_part_limits(self):
+    def test_bundle_is_reproducible(self):
+        members = [("a.txt", (bd.HEADER + "あ\t亜\tja-JP\t名詞\n").encode("utf-8"))]
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second = os.path.join(tmp, "1.zip"), os.path.join(tmp, "2.zip")
+            bd.write_bundle(first, members)
+            bd.write_bundle(second, members)
+            with open(first, "rb") as a, open(second, "rb") as b:
+                self.assertEqual(a.read(), b.read())
+
+    def test_bundle_check_enforces_import_limits(self):
+        data = (bd.HEADER + "あ\t亜\tja-JP\t名詞\n" * 3).encode("utf-8")
+        self.assertEqual(bd.check_bundle([("a.txt", data), ("b.txt", data)], 100), [])
+        with mock.patch.object(bd, "MAX_IMPORT_ROWS", 5):
+            self.assertTrue(any("rows" in e for e in bd.check_bundle([("a.txt", data), ("b.txt", data)], 100)))
+        with mock.patch.object(bd, "MAX_PICKED_BYTES", 99):
+            self.assertTrue(any("bytes" in e for e in bd.check_bundle([("a.txt", data)], 100)))
+
+    def test_self_check_enforces_import_limits(self):
         row_line = "あ\t亜\tja-JP\t名詞\n"
-        with mock.patch.object(bd, "MAX_PART_ROWS", 2):
+        with mock.patch.object(bd, "MAX_IMPORT_ROWS", 2):
             self.assertEqual(bd.validate_text(bd.HEADER + row_line * 2), [])
             self.assertIn("more than 2 rows", bd.validate_text(bd.HEADER + row_line * 3))
-        with mock.patch.object(bd, "MAX_PART_BYTES", len((bd.HEADER + row_line).encode("utf-8"))):
+        with mock.patch.object(bd, "MAX_PICKED_BYTES", len((bd.HEADER + row_line).encode("utf-8"))):
             self.assertEqual(bd.validate_text(bd.HEADER + row_line), [])
             self.assertTrue(any("larger than" in e for e in bd.validate_text(bd.HEADER + row_line * 2)))
 

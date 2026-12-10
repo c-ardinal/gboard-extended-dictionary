@@ -17,18 +17,18 @@ Gboard personal-dictionary word list, version 2, UTF-8 without BOM, LF line endi
 
 - Columns: reading (hiragana), word, `ja-JP`, part-of-speech label. Every row has exactly 4 columns.
 - The POS label is one of Gboard's Japanese labels. This build emits seven: 名詞, 名詞サ変, 名詞形動, 固有名詞, 組織, 人名 and 地名 (地名 only in the Wikidata dictionary).
-- Each `.zip` holds one entry, `dictionary.txt`, with the same content as the `.txt`.
-- Zips are byte-identical on every platform: fixed timestamp (1980-01-01), fixed attributes, stored without compression (size about equal to the .txt).
+- `gboard-extended-dictionary-all.zip` holds the base, extra and Wikidata dictionaries under their own file names (Deflate-compressed), with the same content as the `.txt` files.
+- The zip has a fixed timestamp (1980-01-01) and fixed attributes, so the same input and the same zlib give identical bytes.
 
 ## Inputs (pinned)
 
 | Input | URL | SHA-256 |
 |---|---|---|
-| SudachiDict small_lex.zip (release v20260723) | https://sudachi.s3-ap-northeast-1.amazonaws.com/sudachidict-raw/v1/20260723/small_lex.zip | e49936daef64043657752eb9f4ada912cf0316e26dd158a6200c770e2f93e706 |
-| SudachiDict core_lex.zip (release v20260723) | https://sudachi.s3-ap-northeast-1.amazonaws.com/sudachidict-raw/v1/20260723/core_lex.zip | d8ed376d8ff368226314a43151ab02591378dd344bff017d8a93ae9839212edf |
-| SudachiDict notcore_lex.zip (release v20260723) | https://sudachi.s3-ap-northeast-1.amazonaws.com/sudachidict-raw/v1/20260723/notcore_lex.zip | 75aa2d8cb855c7a44a326dc9f43f78cb6dc881caccb996e7559e2513b69cb0e1 |
-| Mozc OSS dictionary00-09.txt | https://raw.githubusercontent.com/google/mozc/ff395cea46fe1438948e2fa876be19600e61ac00/src/data/dictionary_oss/dictionary0N.txt | listed in `tools/fetch_inputs.py` |
-| Wikidata snapshot (2026-10-12) | https://github.com/c-ardinal/gboard-extended-dictionary/releases/download/wikidata-20261012/wikidata-p1814-ja-20261012.tsv | 90c9d2eaa447ad45004ba853d67621d1ea4e1e964495a0e4ac48a0c499581950 |
+| SudachiDict small_lex.zip (release v20261015) | https://sudachi.s3-ap-northeast-1.amazonaws.com/sudachidict-raw/v1/20261015/small_lex.zip | 981b78cdc532ce058b34c76cd9acd3c9a6c771cc0ce528d7de92424b21172125 |
+| SudachiDict core_lex.zip (release v20261015) | https://sudachi.s3-ap-northeast-1.amazonaws.com/sudachidict-raw/v1/20261015/core_lex.zip | e9ac06222f0ce401a0fef9b129e61e93d59e3ff395a1b037f498962ee5b8ad8b |
+| SudachiDict notcore_lex.zip (release v20261015) | https://sudachi.s3-ap-northeast-1.amazonaws.com/sudachidict-raw/v1/20261015/notcore_lex.zip | 16072d75abe6a048947aacbcecfe1ab65a200965a9f1ddb7ceab366348fa21f2 |
+| Mozc OSS dictionary00-09.txt | https://raw.githubusercontent.com/google/mozc/2b9916deb8204f121a91e6ddad7bf88f0567d706/src/data/dictionary_oss/dictionary0N.txt | listed in `tools/fetch_inputs.py` |
+| Wikidata snapshot (2026-12-09) | https://github.com/c-ardinal/gboard-extended-dictionary/releases/download/wikidata-20261209/wikidata-p1814-ja-20261209.tsv | c957571f0777f64cf8f2584baa550ed9f8e5fc43ad0977390d6b5088603ede9c |
 
 `tools/fetch_inputs.py` downloads all of them into `input/`, checks every SHA-256 and extracts the three CSVs.
 The Wikidata TSV is downloaded directly from this repository's releases.
@@ -40,44 +40,35 @@ CI uses the same script.
 python -I tools/fetch_inputs.py input
 python -I test_build_dictionary.py
 python -I test_fetch_wikidata.py
-python -I build_dictionary.py --base input/small_lex.csv input/core_lex.csv --extra input/notcore_lex.csv --wikidata input/wikidata-p1814-ja-20261012.tsv --mozc-dir input/mozc --out out
+python -I build_dictionary.py --base input/small_lex.csv input/core_lex.csv --extra input/notcore_lex.csv --wikidata input/wikidata-p1814-ja-20261209.tsv --mozc-dir input/mozc --out out
 ```
 
-`--sizes` takes a comma-separated list. The default is `1000,10000,50000,all`, where `all` means every filtered row.
+`--sizes` takes a comma-separated list. The default is `all` (every filtered row). A list such as `1000,10000,all` also writes subsets like `sudachi-ja-1k.txt` (subsets are not put in the bundle zip).
 
 `--base` takes the CSVs for the base dictionary (small and core).
 `--extra` is optional and takes the CSVs for the extra dictionary (notcore).
 `--wikidata` is optional and builds the Wikidata dictionary from the pinned TSV.
 
-The build writes these files to `out/`:
+The build writes these files to `out/`. Releases ship the first four (plus `LICENSE` and `NOTICE`):
 
-- `sudachi-ja-{1k,10k,50k,all}.txt` and `.zip` (base dictionary), the top-N rows by Sudachi cost (so 1k ⊂ 10k ⊂ 50k ⊂ all)
-- `sudachi-ja-notcore-extra.txt` and `.zip` (extra dictionary; only with `--extra`)
-  - It holds only rows whose (reading, surface) is not already in the base dictionary's "all" file.
+- `sudachi-ja-all.txt` (base dictionary), every row ordered by Sudachi cost
+- `sudachi-ja-notcore-extra.txt` (extra dictionary; only with `--extra`)
+  - It holds only rows whose (reading, surface) is not already in the base dictionary.
   - Order: rows other than 人名 by cost first, then 人名 rows by cost, so names go to the back.
   - It is capped at 100,000 rows.
-- `wikidata-ja-proper-part1.txt`, `-part2.txt`, … and `.zip` (Wikidata dictionary, split at 100,000 rows or 8 MiB; only with `--wikidata`, see below)
+- `wikidata-ja-proper.txt` (Wikidata dictionary; only with `--wikidata`, see below)
+- `gboard-extended-dictionary-all.zip`, the three files above in one zip
 - `stats.json`, with row counts at every filter stage and a POS breakdown.
-  For the extra dictionary it also records the rows available before the cap (by POS) and how many 人名 rows made it in.
+  For the extra dictionary it also records the rows available before the cap (by POS) and how many 人名 rows made it in. It also records the rows and size of the bundle zip.
 - `sha256.txt`
 
 ### Importing
 
-Import in this order: base dictionary → extra dictionary → Wikidata dictionary (part1 → part2 → part3).
+Import `gboard-extended-dictionary-all.zip` once to add every dictionary.
+The `.txt` files can also be imported together in one go by selecting several of them in the file picker.
 
-The number of entries Mozc ingests is limited (see Size guidance). The extra dictionary is capped at 100,000 rows so that the base dictionary's "all" file plus the extra dictionary stay under 200,000.
-
-### Split files
-
-The Extended Dictionary patch imports at most 100,000 rows and 8 MiB per file.
-A dictionary that exceeds either limit is written as `<name>-part1.txt`, `-part2.txt`, and so on, each with its own `.zip`.
-
-- Every part is a complete Gboard word-list file with both header lines, at most 100,000 rows and at most 8 MiB (the zip stays under 8 MiB too).
-- A dictionary that fits in one file keeps its plain name.
-- Row order is preserved across parts; for example, `wikidata-ja-proper-part1` holds the items with the most sitelinks (number of Wikimedia sites with an article about the item).
-- Import the parts in order, starting with part1.
-- `sha256.txt` lists every part, and `stats.json` records the number of parts and the rows in each.
-- Each part goes through the self-check after it is written.
+Importing several files at once, and files over 100,000 rows, needs the Extended Dictionary patch from Gboard-patches-jp with multi-file and large-file support ([PR #17](https://github.com/c-ardinal/Gboard-patches-jp/pull/17) and later).
+It imports up to 1,000,000 rows, 32 MiB of picked files and 128 MiB after extraction per import. The build checks every output and the bundle against these limits.
 
 ### Size guidance
 
@@ -87,11 +78,12 @@ Approximate row counts per file:
 
 | File | Rows |
 |---|---|
-| Base dictionary ("all") | about 87,000 |
-| Extra dictionary | 100,000 |
-| Wikidata dictionary | about 214,000 (3 parts) |
+| Base dictionary (sudachi-ja-all) | about 87,000 |
+| Extra dictionary (sudachi-ja-notcore-extra) | 100,000 |
+| Wikidata dictionary | about 217,000 |
+| Bundle zip (total) | about 404,000 |
 
-On stock Gboard, pick files so that the total stays under 200,000.
+On stock Gboard (200,000 entries), the base and extra dictionaries together fit; the bundle does not.
 The Wikidata dictionary is ordered by sitelinks (number of Wikimedia sites with an article about the item), descending, so a truncated copy keeps the items with the most sitelinks.
 
 Every output is re-parsed after writing (header, 4 columns, lengths, reading charset, POS label, no CR or BOM).
@@ -121,7 +113,7 @@ The build fails if any row violates these rules.
 
 ## Wikidata dictionary (optional)
 
-`wikidata-ja-proper` (`-part1`, `-part2`, … as `.txt` and `.zip`) is a separate dictionary of proper nouns from Wikidata (CC0).
+`wikidata-ja-proper.txt` is a separate dictionary of proper nouns from Wikidata (CC0).
 It is built only with `--wikidata` and is distributed apart from the base and extra dictionaries.
 
 - **Input:** the pinned TSV `wikidata-p1814-ja-<YYYYMMDD>.tsv`.
@@ -178,7 +170,7 @@ SELECT ?item ?label ?kana WHERE {
 - **Base and extra dictionaries:** only the `sudachi-ja-*` files are derived from [SudachiDict](https://github.com/WorksApplications/SudachiDict),
   Apache License 2.0, Copyright (c) 2017-2023 Works Applications Co., Ltd.
   - SudachiDict includes UniDic and a part of NEologd. Their notices are reproduced in `NOTICE`.
-  - The SudachiDict LEGAL file reproduced in `NOTICE` (v20260723) states that all files in that distribution are covered under the Apache License 2.0, and that core_lex.csv and notcore_lex.csv contain a part of NEologd.
+  - The SudachiDict LEGAL file reproduced in `NOTICE` (v20261015) states that all files in that distribution are covered under the Apache License 2.0, and that core_lex.csv and notcore_lex.csv contain a part of NEologd.
   - In accordance with section 4 of the Apache License 2.0, `LICENSE` and `NOTICE` are included with the distributed files.
 - **Wikidata dictionary:** uses data from Wikidata (https://www.wikidata.org/), released under CC0 1.0. The source is recorded in `NOTICE`.
 - **Mozc OSS dictionary** (BSD-3-Clause and the licences listed in google/mozc):

@@ -16,12 +16,14 @@ HEADER = (
 )
 LANGUAGE_TAG = "ja-JP"
 MAX_CHARS = 256
-# Per-file import limits of the Extended Dictionary patch; larger lists are written as -part1, -part2, ...
-MAX_PART_ROWS = 100_000
-MAX_PART_BYTES = 8 * 1024 * 1024
-ZIP_OVERHEAD_BYTES = 1024  # stored single-entry zip headers, so the .zip also stays within MAX_PART_BYTES
-PART_BYTE_BUDGET = MAX_PART_BYTES - ZIP_OVERHEAD_BYTES
-DEFAULT_SIZES = "1000,10000,50000,all"
+# Per-import limits of the Extended Dictionary patch (Gboard-patches-jp PR #17 and later). They apply to
+# one file and to the bundle alike: rows and inflated bytes across every entry, raw bytes of what is picked.
+MAX_IMPORT_ROWS = 1_000_000
+MAX_IMPORT_BYTES = 128 * 1024 * 1024
+MAX_PICKED_BYTES = 32 * 1024 * 1024
+DEFAULT_SIZES = "all"
+# Every list in one zip, imported with a single pick; the entries keep their own file names.
+BUNDLE_NAME = "gboard-extended-dictionary-all.zip"
 # Base "all" (about 85k) + extra must stay under the 200,000 rows Gboard hands to Mozc, with room for user entries.
 MAX_EXTRA_ROWS = 100_000
 EXTRA_NAME = "sudachi-ja-notcore-extra"
@@ -201,10 +203,10 @@ def validate_text(text):
         errors.append("CR present")
     if not text.startswith(HEADER):
         errors.append("header mismatch")
-    if len(text.encode("utf-8")) > MAX_PART_BYTES:
-        errors.append(f"file larger than {MAX_PART_BYTES} bytes")
-    if text.count("\n") - 2 > MAX_PART_ROWS:
-        errors.append(f"more than {MAX_PART_ROWS} rows")
+    if len(text.encode("utf-8")) > MAX_PICKED_BYTES:
+        errors.append(f"file larger than {MAX_PICKED_BYTES} bytes")
+    if text.count("\n") - 2 > MAX_IMPORT_ROWS:
+        errors.append(f"more than {MAX_IMPORT_ROWS} rows")
     for no, line in enumerate(text.split("\n")[2:], start=3):
         if line == "":
             continue
@@ -227,14 +229,30 @@ def parse_sizes(text):
     return [None if s.strip() == "all" else int(s) for s in text.split(",")]
 
 
-def write_zip(path, data):
-    """Write a single-entry zip with fixed metadata so identical input gives identical bytes."""
-    info = zipfile.ZipInfo("dictionary.txt", date_time=(1980, 1, 1, 0, 0, 0))
-    info.compress_type = zipfile.ZIP_STORED  # no zlib involved, so bytes match on every platform
-    info.create_system = 3  # Unix, so the result does not depend on the build OS
-    info.external_attr = 0o100644 << 16
+def write_bundle(path, members):
+    """Write members [(name, bytes)] into one deflated zip with fixed metadata, so identical input gives
+    identical bytes for a given zlib. The patch imports every entry of a zip as one word list, in order."""
     with zipfile.ZipFile(path, "w") as zf:
-        zf.writestr(info, data)
+        for name, data in members:
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3  # Unix, so the result does not depend on the build OS
+            info.external_attr = 0o100644 << 16
+            zf.writestr(info, data, compresslevel=9)
+
+
+def check_bundle(members, zip_bytes):
+    """Violations of the patch's per-import limits for the bundle as a whole (empty = importable)."""
+    errors = []
+    rows = sum(data.count(b"\n") - 2 for _, data in members)
+    inflated = sum(len(data) for _, data in members)
+    if rows > MAX_IMPORT_ROWS:
+        errors.append(f"bundle has {rows} rows, more than {MAX_IMPORT_ROWS}")
+    if inflated > MAX_IMPORT_BYTES:
+        errors.append(f"bundle inflates to {inflated} bytes, more than {MAX_IMPORT_BYTES}")
+    if zip_bytes > MAX_PICKED_BYTES:
+        errors.append(f"bundle is {zip_bytes} bytes, more than {MAX_PICKED_BYTES}")
+    return errors
 
 
 def size_name(size):
@@ -243,50 +261,42 @@ def size_name(size):
     return f"sudachi-ja-{size // 1000}k" if size % 1000 == 0 else f"sudachi-ja-{size}"
 
 
-def split_parts(entries, max_rows=None, max_bytes=None):
-    """Split entries, in order, into parts that each render to at most max_rows rows and max_bytes bytes."""
-    max_rows = max_rows or MAX_PART_ROWS
-    max_bytes = max_bytes or PART_BYTE_BUDGET
-    parts, current, size = [], [], len(HEADER.encode("utf-8"))
-    for entry in entries:
-        row_bytes = len(render_row(entry).encode("utf-8"))
-        if current and (len(current) == max_rows or size + row_bytes > max_bytes):
-            parts.append(current)
-            current, size = [], len(HEADER.encode("utf-8"))
-        current.append(entry)
-        size += row_bytes
-    parts.append(current)
-    return parts
-
-
 def write_outputs(files, out_dir, stats):
-    """files: [(name, entries)]. Each is split into importable parts, self-checked, written as .txt and .zip,
-    and recorded in stats/sha256.txt. A single part keeps the plain name; otherwise <name>-part1, -part2, ..."""
+    """files: [(name, entries)]. Each list is self-checked and written as <name>.txt. The full lists
+    (sudachi-ja-all, the extra list and the Wikidata list; not the smaller sudachi-ja-<N>k subsets) also
+    go into BUNDLE_NAME. All outputs are recorded in stats and sha256.txt."""
+    bundled = {size_name(None), EXTRA_NAME, WIKIDATA_NAME}
     os.makedirs(out_dir, exist_ok=True)
-    checksums = []
+    checksums, members = [], []
     for name, subset in files:
-        parts = split_parts(subset)
-        part_names = [name] if len(parts) == 1 else [f"{name}-part{i}" for i in range(1, len(parts) + 1)]
-        for part_name, part in zip(part_names, parts):
-            text = render(part)
-            errors = validate_text(text)
-            if errors:
-                raise SystemExit(f"self-check failed for {part_name}: {len(errors)} violations, first: {errors[0]}")
-            data = text.encode("utf-8")
-            txt_path = os.path.join(out_dir, part_name + ".txt")
-            with open(txt_path, "wb") as fh:
-                fh.write(data)
-            zip_path = os.path.join(out_dir, part_name + ".zip")
-            write_zip(zip_path, data)
-            for path in (txt_path, zip_path):
-                with open(path, "rb") as fh:
-                    checksums.append(f"{hashlib.sha256(fh.read()).hexdigest()}  {os.path.basename(path)}\n")
+        text = render(subset)
+        errors = validate_text(text)
+        if errors:
+            raise SystemExit(f"self-check failed for {name}: {len(errors)} violations, first: {errors[0]}")
+        data = text.encode("utf-8")
+        txt_path = os.path.join(out_dir, name + ".txt")
+        with open(txt_path, "wb") as fh:
+            fh.write(data)
+        checksums.append(f"{hashlib.sha256(data).hexdigest()}  {name}.txt\n")
+        if name in bundled:
+            members.append((name + ".txt", data))
         stats["outputs"][name] = {
             "rows": len(subset),
             "pos": dict(collections.Counter(e[2] for e in subset).most_common()),
             "cost_cutoff": subset[-1][3] if subset else None,
-            "parts": [{"name": n, "rows": len(p)} for n, p in zip(part_names, parts)],
         }
+    if members:
+        zip_path = os.path.join(out_dir, BUNDLE_NAME)
+        write_bundle(zip_path, members)
+        with open(zip_path, "rb") as fh:
+            zip_data = fh.read()
+        errors = check_bundle(members, len(zip_data))
+        if errors:
+            raise SystemExit(f"self-check failed for {BUNDLE_NAME}: {errors[0]}")
+        checksums.append(f"{hashlib.sha256(zip_data).hexdigest()}  {BUNDLE_NAME}\n")
+        stats["bundle"] = {"name": BUNDLE_NAME, "bytes": len(zip_data),
+                           "entries": [name for name, _ in members],
+                           "rows": sum(data.count(b"\n") - 2 for _, data in members)}
     with open(os.path.join(out_dir, "sha256.txt"), "w", encoding="utf-8", newline="\n") as fh:
         fh.writelines(checksums)
 
