@@ -29,7 +29,7 @@ jobs:
         run: >-
           python -I build_dictionary.py
           --base input/small_lex.csv input/core_lex.csv --extra input/notcore_lex.csv
-          --wikidata input/wikidata-p1814-ja-20261012.tsv
+          --wikidata input/wikidata-p1814-ja-20261209.tsv
           --mozc-dir input/mozc --out out
 
       - name: Self-check outputs
@@ -38,13 +38,15 @@ jobs:
           import glob, sys
           sys.path.insert(0, '.')
           import build_dictionary as bd
-          for path in sorted(glob.glob('out/sudachi-ja-*.txt') + glob.glob('out/wikidata-ja-*.txt')):
+          for path in sorted(glob.glob('out/*.txt')):
+              if path.endswith('sha256.txt'):
+                  continue
               errors = bd.validate_text(open(path, encoding='utf-8', newline='').read())
               print(path, 'violations:', len(errors))
               if errors:
                   sys.exit(errors[0])
           "
-          for f in out/sudachi-ja-*.txt out/wikidata-ja-*.txt; do
+          for f in out/sudachi-ja-all.txt out/sudachi-ja-notcore-extra.txt out/wikidata-ja-proper.txt; do
             test "$(awk -F'\t' 'NR>2 && NF!=4' "$f" | wc -l)" -eq 0
           done
           cat out/sha256.txt
@@ -53,9 +55,10 @@ jobs:
         with:
           name: dictionary
           path: |
-            out/sudachi-ja-*.txt
-            out/wikidata-ja-*.txt
-            out/*.zip
+            out/sudachi-ja-all.txt
+            out/sudachi-ja-notcore-extra.txt
+            out/wikidata-ja-proper.txt
+            out/gboard-extended-dictionary-all.zip
             out/sha256.txt
             out/stats.json
             LICENSE
@@ -77,5 +80,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "Built from SudachiDict v20260723 and Wikidata 20261012. See NOTICE."
-          gh release upload "$TAG" out/sudachi-ja-*.txt out/wikidata-ja-*.txt out/*.zip out/sha256.txt out/stats.json LICENSE NOTICE --clobber
+          cat > notes.md <<'NOTES'
+          SudachiDict v20261015 と Wikidata のスナップショット（2026-12-09）から生成した、Gboard の単語リスト形式の日本語辞書です。
+
+          - `gboard-extended-dictionary-all.zip`：下記 3 つの辞書をまとめた一括 zip です。1 回のインポートで全辞書を取り込めます。
+          - `sudachi-ja-all.txt`：基本辞書
+          - `sudachi-ja-notcore-extra.txt`：追加辞書
+          - `wikidata-ja-proper.txt`：Wikidata 固有名詞辞書
+
+          一括 zip のインポートと 100,000 行を超えるファイルのインポートには、[Gboard-patches-jp v5.0.0-jp.2](https://github.com/c-ardinal/Gboard-patches-jp/releases/tag/v5.0.0-jp.2) 以降の Extended Dictionary パッチが必要です。ライセンスと出典は `NOTICE` をご覧ください。
+          NOTES
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes-file notes.md
+          # Dictionary data: the three lists and the bundle that imports them all at once.
+          gh release upload "$TAG" out/sudachi-ja-all.txt out/sudachi-ja-notcore-extra.txt out/wikidata-ja-proper.txt out/gboard-extended-dictionary-all.zip LICENSE NOTICE --clobber
