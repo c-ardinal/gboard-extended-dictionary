@@ -80,6 +80,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "Built from SudachiDict v20261015 and Wikidata 20261209. See NOTICE."
+          cat > notes.md <<'NOTES'
+          SudachiDict v20261015 と Wikidata のスナップショット（2026-12-09）から生成した、Gboard の単語リスト形式の日本語辞書です。
+
+          - `gboard-extended-dictionary-all.zip`：下記 3 つの辞書をまとめた一括 zip です。1 回のインポートで全辞書を取り込めます。
+          - `sudachi-ja-all.txt`：基本辞書
+          - `sudachi-ja-notcore-extra.txt`：追加辞書
+          - `wikidata-ja-proper.txt`：Wikidata 固有名詞辞書
+
+          一括 zip のインポートと 100,000 行を超えるファイルのインポートには、[Gboard-patches-jp v5.0.0-jp.2](https://github.com/c-ardinal/Gboard-patches-jp/releases/tag/v5.0.0-jp.2) 以降の Extended Dictionary パッチが必要です。ライセンスと出典は `NOTICE` をご覧ください。
+          NOTES
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes-file notes.md
           # Dictionary data: the three lists and the bundle that imports them all at once.
           gh release upload "$TAG" out/sudachi-ja-all.txt out/sudachi-ja-notcore-extra.txt out/wikidata-ja-proper.txt out/gboard-extended-dictionary-all.zip LICENSE NOTICE --clobber
