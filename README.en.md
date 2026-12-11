@@ -67,7 +67,7 @@ The build writes these files to `out/`. Releases ship the first four (plus `LICE
 Import `gboard-extended-dictionary-all.zip` once to add every dictionary.
 The `.txt` files can also be imported together in one go by selecting several of them in the file picker.
 
-Importing several files at once, and files over 100,000 rows, needs the Extended Dictionary patch from Gboard-patches-jp with multi-file and large-file support ([PR #17](https://github.com/c-ardinal/Gboard-patches-jp/pull/17) and later).
+Importing several files at once, and files over 100,000 rows, needs the Extended Dictionary patch from Gboard-patches-jp [v5.0.0-jp.2](https://github.com/c-ardinal/Gboard-patches-jp/releases/tag/v5.0.0-jp.2) or later.
 It imports up to 1,000,000 rows, 32 MiB of picked files and 128 MiB after extraction per import. The build checks every output and the bundle against these limits.
 
 ### Size guidance

@@ -66,7 +66,7 @@ python -I build_dictionary.py --base input/small_lex.csv input/core_lex.csv --ex
 `gboard-extended-dictionary-all.zip` を 1 回インポートするだけで全辞書を取り込めます。
 個別の `.txt` も、ファイル選択画面で複数を同時に選択すれば 1 回の操作で一括インポートできます。
 
-一括インポートと 100,000 行を超えるファイルのインポートには、Gboard-patches-jp の複数ファイル・大容量対応版（[PR #17](https://github.com/c-ardinal/Gboard-patches-jp/pull/17) 以降）の Extended Dictionary パッチが必要です。
+一括インポートと 100,000 行を超えるファイルのインポートには、Gboard-patches-jp [v5.0.0-jp.2](https://github.com/c-ardinal/Gboard-patches-jp/releases/tag/v5.0.0-jp.2) 以降の Extended Dictionary パッチが必要です。
 このパッチは 1 回のインポートにつき合計 1,000,000 行・選択ファイル合計 32 MiB・展開後合計 128 MiB まで取り込みます。各出力と一括 zip はビルド時にこの上限を検査します。
 
 ### 件数の目安
